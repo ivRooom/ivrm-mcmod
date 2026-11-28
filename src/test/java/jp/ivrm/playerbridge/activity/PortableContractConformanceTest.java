@@ -23,13 +23,15 @@ import org.junit.jupiter.api.Test;
 final class PortableContractConformanceTest {
     private static final Path BUNDLE = Path.of("contracts/ivrm/minecraft-activity.v1.bundle.json");
     private static final String PINNED_SHA256 =
-            "7560e6a41d729f27aeadbeb5bd07a7072255a60f8830e93b45ca7863944337aa";
+            "ca085c879d3ce07457b18958c5ac04f6c60d7b6379621589bde38db278a0e236";
     private static final List<String> EVENT_TYPES = List.of(
             "player.login",
             "player.logout",
             "player.heartbeat",
             "player.afk_changed",
-            "player.stat_delta");
+            "player.stat_delta",
+            "player.advancement",
+            "player.ftb_quest_completed");
     private static final Set<String> TOP_LEVEL_KEYS = Set.of(
             "schemaVersion",
             "eventId",
@@ -50,7 +52,7 @@ final class PortableContractConformanceTest {
         JsonObject root = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
         assertEquals(1, root.get("bundleVersion").getAsInt());
         assertEquals("minecraft-activity", root.getAsJsonObject("contract").get("id").getAsString());
-        assertEquals("1.0.0", root.getAsJsonObject("contract").get("version").getAsString());
+        assertEquals("1.1.0", root.getAsJsonObject("contract").get("version").getAsString());
         assertEquals(
                 "ivRooom/ivrm-contracts",
                 root.getAsJsonObject("contract").get("sourceRepository").getAsString());
