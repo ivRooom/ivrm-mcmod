@@ -2,7 +2,7 @@
   "bundleVersion": 1,
   "contract": {
     "id": "minecraft-activity",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "sourceRepository": "ivRooom/ivrm-contracts"
   },
   "ingestActivityEvent": {
@@ -25,7 +25,7 @@
       "required": ["schemaVersion", "eventId", "type", "playerUuid", "playerName", "serverRole", "occurredAt", "sequence", "attributes"],
       "additionalProperties": false,
       "schemaVersion": 1,
-      "types": ["player.login", "player.logout", "player.heartbeat", "player.afk_changed", "player.stat_delta"],
+      "types": ["player.login", "player.logout", "player.heartbeat", "player.afk_changed", "player.stat_delta", "player.advancement", "player.ftb_quest_completed"],
       "serverRoles": ["main", "resource"],
       "schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -45,8 +45,8 @@
           },
           "type": {
             "type": "string",
-            "enum": ["player.login", "player.logout", "player.heartbeat", "player.afk_changed", "player.stat_delta"],
-            "description": "AFK is emitted only when the observed AFK state changes. stat_delta represents a producer-observed change, not an absolute canonical aggregate. Event-specific attribute keys remain migration-compatible in v1 and must not contain credentials or player chat."
+            "enum": ["player.login", "player.logout", "player.heartbeat", "player.afk_changed", "player.stat_delta", "player.advancement", "player.ftb_quest_completed"],
+            "description": "AFK is emitted only when the observed AFK state changes. stat_delta represents a producer-observed change, not an absolute canonical aggregate. advancement is emitted once when a player earns an advancement (recipe unlock advancements are not reported). ftb_quest_completed is emitted when an FTB Quests quest completion is attributed to a player. Event-specific attribute keys remain migration-compatible in v1 and must not contain credentials or player chat."
           },
           "playerUuid": {
             "type": "string",
@@ -78,9 +78,67 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Event-specific, non-sensitive string metadata. v1 intentionally keeps event-specific keys migration-compatible while legacy AFK/stat behavior is consolidated. Keys and values must not contain credentials or player chat."
+            "description": "Event-specific, non-sensitive string metadata. v1 intentionally keeps event-specific keys migration-compatible while legacy AFK/stat behavior is consolidated. Keys and values must not contain credentials or player chat. The consumer permanently depends on the advancement / quest / chapter keys, so the allOf clauses below define them explicitly."
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "player.advancement"
+                }
+              },
+              "required": ["type"]
+            },
+            "then": {
+              "properties": {
+                "attributes": {
+                  "required": ["advancement"],
+                  "properties": {
+                    "advancement": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Namespaced advancement id as reported by the server (for example minecraft:story/smelt_iron). The producer does not emit recipe unlock advancements (id path starting with recipes/). The consumer folds this key into minecraft_player_advancements and enforces the same 200 character bound at ingest."
+                    }
+                  }
+                }
+              },
+              "required": ["attributes"]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "player.ftb_quest_completed"
+                }
+              },
+              "required": ["type"]
+            },
+            "then": {
+              "properties": {
+                "attributes": {
+                  "required": ["quest"],
+                  "properties": {
+                    "quest": {
+                      "type": "string",
+                      "pattern": "^[0-9A-Fa-f]{16}$",
+                      "description": "FTB Quests quest code (QuestObjectBase getCodeString form): exactly 16 hex digits. The producer emits the uppercase form; the consumer accepts either case and normalizes to uppercase before folding into minecraft_ftb_quest_completions."
+                    },
+                    "chapter": {
+                      "type": "string",
+                      "pattern": "^[0-9A-Fa-f]{16}$",
+                      "description": "Optional FTB Quests chapter code, same 16 hex digit form as quest. The producer omits the key entirely when no chapter code is known; when present it must be a valid code."
+                    }
+                  }
+                }
+              },
+              "required": ["attributes"]
+            }
+          }
+        ]
       }
     },
     "response": {
