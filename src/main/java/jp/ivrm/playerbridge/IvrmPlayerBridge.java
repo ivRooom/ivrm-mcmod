@@ -5,6 +5,9 @@ import jp.ivrm.playerbridge.activity.ActivityConfig;
 import jp.ivrm.playerbridge.activity.ActivityRuntime;
 import jp.ivrm.playerbridge.activity.FtbQuestsActivityEvents;
 import jp.ivrm.playerbridge.activity.NeoForgeActivityEvents;
+import jp.ivrm.playerbridge.exchange.ExchangeConfig;
+import jp.ivrm.playerbridge.exchange.ExchangeJournal;
+import jp.ivrm.playerbridge.exchange.NeoForgeExchangeCommands;
 import jp.ivrm.playerbridge.periodquests.NeoForgePeriodQuests;
 import jp.ivrm.playerbridge.periodquests.PeriodQuestsConfig;
 import jp.ivrm.playerbridge.periodquests.PeriodQuestsRuntime;
@@ -41,6 +44,7 @@ public final class IvrmPlayerBridge {
         initializeActivitySender();
         initializePresentation();
         initializePeriodQuests();
+        initializeExchange();
     }
 
     private static void initializeActivitySender() {
@@ -156,6 +160,42 @@ public final class IvrmPlayerBridge {
             LOGGER.error(
                     "IVRM Period quests sync could not initialize and remains disabled: reasonType={}",
                     exception.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Puffish -&gt; PMMO XP exchange module (ivrm-web #2563 S2):
+     * registers the {@code /ivrmexchange} commands the whitelist
+     * agent drives over RCON. The conversion itself runs inside
+     * the game (Puffish SkillsAPI balance check + deduction,
+     * then the PMMO APIUtils grant) on the server thread.
+     *
+     * <p>Its own {@code IVRM_EXCHANGE_ENABLED} flag, default off
+     * (the API-side feature flag stays the primary gate; this is
+     * the server-side counterpart). The command classes reference
+     * Puffish / PMMO API types, so — like the FTB Quests hook —
+     * registration is guarded by ModList checks and Throwable:
+     * a missing companion mod or an API problem degrades to
+     * "no exchange commands" and never takes the server down.</p>
+     */
+    private static void initializeExchange() {
+        try {
+            ExchangeConfig config = ExchangeConfig.load(FMLPaths.GAMEDIR.get());
+            if (!config.enabled()) {
+                LOGGER.info("IVRM Exchange module is disabled: {}", config.summary());
+                return;
+            }
+            if (!ModList.get().isLoaded("puffish_skills") || !ModList.get().isLoaded("pmmo")) {
+                LOGGER.info("Puffish Skills or PMMO not loaded; exchange module remains disabled");
+                return;
+            }
+            ExchangeJournal journal = new ExchangeJournal(config.journalPath(), LOGGER);
+            NeoForge.EVENT_BUS.register(new NeoForgeExchangeCommands(journal, LOGGER));
+            LOGGER.info("IVRM Exchange module initialized: {}", config.summary());
+        } catch (Throwable throwable) {
+            LOGGER.error(
+                    "IVRM Exchange module could not initialize and remains disabled: reasonType={}",
+                    throwable.getClass().getSimpleName());
         }
     }
 

@@ -31,3 +31,17 @@ type="optional"
 versionRange="[26.1.2.2,)"
 ordering="AFTER"
 side="SERVER"
+
+[[dependencies.${mod_id}]]
+modId="puffish_skills"
+type="optional"
+versionRange="[0.17.3,)"
+ordering="AFTER"
+side="SERVER"
+
+[[dependencies.${mod_id}]]
+modId="pmmo"
+type="optional"
+versionRange="[26.1.2-2.8.36,)"
+ordering="AFTER"
+side="SERVER"
