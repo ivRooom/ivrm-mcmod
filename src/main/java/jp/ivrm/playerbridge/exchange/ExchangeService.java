@@ -3,6 +3,9 @@ package jp.ivrm.playerbridge.exchange;
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * The exchange orchestration (ivrm-web #2563 S2).
@@ -151,6 +154,31 @@ public final class ExchangeService {
             ExchangeParams params, String hash, Integer balance, String errorCode, String errorMessage) {
         return new ExchangeOutcome(params.exchangeId(), hash,
                 ExchangeOutcome.FAILED, balance, errorCode, errorMessage);
+    }
+
+    /**
+     * The player's current Puffish balance per category
+     * (ivrm-web #2686), for the portal's balance display.
+     * Read-only by construction: it resolves the player
+     * and reads pointsLeft, and never deducts, grants or
+     * journals. Offline and identity mismatch answer
+     * without any balance, in the exchange's fail-closed
+     * posture.
+     */
+    public synchronized ExchangeBalance balance(UUID playerUuid, String playerName) {
+        ExchangeGateway.PlayerLookup lookup = gateway.lookupPlayer(playerUuid, playerName);
+        if (lookup == ExchangeGateway.PlayerLookup.OFFLINE) {
+            return new ExchangeBalance(playerName, ExchangeBalance.OFFLINE, null, null);
+        }
+        if (lookup == ExchangeGateway.PlayerLookup.IDENTITY_MISMATCH) {
+            return new ExchangeBalance(playerName, ExchangeBalance.FAILED, null,
+                    "player_identity_mismatch");
+        }
+        Map<String, Integer> balances = new LinkedHashMap<>();
+        for (String category : ExchangeParams.SOURCE_CATEGORIES) {
+            balances.put(category, gateway.pointsLeft(playerUuid, category));
+        }
+        return new ExchangeBalance(playerName, ExchangeBalance.BALANCE, balances, null);
     }
 
     /** The recorded outcome for an id, or not_found / processing as recorded. */
