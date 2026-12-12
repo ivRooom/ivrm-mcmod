@@ -15,6 +15,7 @@ class ExchangeServiceTest {
     private static final class FakeGateway implements ExchangeGateway {
         PlayerLookup lookup = PlayerLookup.ONLINE;
         int balance = 20;
+        java.util.Map<String, Integer> byCategory = java.util.Map.of();
         long xp = 1_000L;
         int deductCalls;
         int restoreCalls;
@@ -29,7 +30,7 @@ class ExchangeServiceTest {
 
         @Override
         public int pointsLeft(UUID playerUuid, String sourceCategory) {
-            return balance;
+            return byCategory.getOrDefault(sourceCategory, balance);
         }
 
         @Override
@@ -188,5 +189,53 @@ class ExchangeServiceTest {
         ExchangeService service = service(new FakeGateway(), dir);
         ExchangeOutcome status = service.status("mppe_zzzzzzzz", "0".repeat(64));
         assertEquals(ExchangeOutcome.NOT_FOUND, status.status());
+    }
+
+    @Test
+    void balanceReturnsEveryCategoryWithoutMutating(@TempDir Path dir) {
+        FakeGateway gateway = new FakeGateway();
+        gateway.byCategory = java.util.Map.of("combat", 12, "mining", 3);
+        ExchangeService service = service(gateway, dir);
+
+        ExchangeBalance balance = service.balance(PLAYER, "Steve");
+        assertEquals(ExchangeBalance.BALANCE, balance.status());
+        assertEquals(java.util.Map.of("combat", 12, "mining", 3), balance.balances());
+        assertEquals(
+                "IVRM_EXCHANGE {\"status\":\"balance\",\"username\":\"Steve\","
+                        + "\"balances\":{\"combat\":12,\"mining\":3},\"errorCode\":null}",
+                balance.toResponseLine());
+        // Read-only: no deduction, refund, grant — and the
+        // exchange journal is never written.
+        assertEquals(0, gateway.deductCalls);
+        assertEquals(0, gateway.restoreCalls);
+        assertEquals(0, gateway.grantCalls);
+        assertEquals(false, java.nio.file.Files.exists(dir.resolve("journal.json")));
+    }
+
+    @Test
+    void balanceOfOfflinePlayerAnswersOffline(@TempDir Path dir) {
+        FakeGateway gateway = new FakeGateway();
+        gateway.lookup = ExchangeGateway.PlayerLookup.OFFLINE;
+        ExchangeService service = service(gateway, dir);
+
+        ExchangeBalance balance = service.balance(PLAYER, "Steve");
+        assertEquals(ExchangeBalance.OFFLINE, balance.status());
+        assertEquals(null, balance.balances());
+        assertEquals(0, gateway.deductCalls);
+        assertEquals(0, gateway.grantCalls);
+    }
+
+    @Test
+    void balanceOfMismatchedPlayerFailsClosed(@TempDir Path dir) {
+        FakeGateway gateway = new FakeGateway();
+        gateway.lookup = ExchangeGateway.PlayerLookup.IDENTITY_MISMATCH;
+        ExchangeService service = service(gateway, dir);
+
+        ExchangeBalance balance = service.balance(PLAYER, "Steve");
+        assertEquals(ExchangeBalance.FAILED, balance.status());
+        assertEquals("player_identity_mismatch", balance.errorCode());
+        assertEquals(null, balance.balances());
+        assertEquals(0, gateway.deductCalls);
+        assertEquals(0, gateway.grantCalls);
     }
 }

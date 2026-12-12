@@ -21,15 +21,19 @@ import org.slf4j.Logger;
  * ivrmexchange execute &lt;exchangeId&gt; &lt;uuid&gt; &lt;username&gt;
  *     &lt;category&gt; &lt;points&gt; &lt;skill&gt; &lt;xpAmount&gt; &lt;paramsHash&gt;
  * ivrmexchange status &lt;exchangeId&gt; &lt;paramsHash&gt;
+ * ivrmexchange balance &lt;uuid&gt; &lt;username&gt;
  * </pre>
  *
- * <p>Both answer with exactly one machine-readable line,
- * {@code IVRM_EXCHANGE {...}} (see {@link ExchangeOutcome});
- * human-oriented text is never mixed into the response.
- * The command requires the gamemaster permission level, so
- * only operators and RCON can invoke it. Commands execute
- * on the server thread, which is what makes the service's
- * check-deduct-grant sequence atomic.</p>
+ * <p>All three answer with exactly one machine-readable line,
+ * {@code IVRM_EXCHANGE {...}} (see {@link ExchangeOutcome}
+ * and {@link ExchangeBalance}); human-oriented text is never
+ * mixed into the response. The balance query is read-only —
+ * it reports the points left per category for the portal's
+ * balance sync (ivrm-web #2686) and never touches points or
+ * the journal. The command requires the gamemaster
+ * permission level, so only operators and RCON can invoke
+ * it. Commands execute on the server thread, which is what
+ * makes the service's check-deduct-grant sequence atomic.</p>
  */
 public final class NeoForgeExchangeCommands {
     private final ExchangeService service;
@@ -63,7 +67,11 @@ public final class NeoForgeExchangeCommands {
                         .then(Commands.literal("status")
                                 .then(Commands.argument("exchangeId", StringArgumentType.word())
                                         .then(Commands.argument("paramsHash", StringArgumentType.word())
-                                                .executes(this::runStatus)))));
+                                                .executes(this::runStatus))))
+                        .then(Commands.literal("balance")
+                                .then(Commands.argument("uuid", StringArgumentType.word())
+                                        .then(Commands.argument("username", StringArgumentType.word())
+                                                .executes(this::runBalance)))));
     }
 
     private int runExecute(CommandContext<CommandSourceStack> context) {
@@ -112,8 +120,31 @@ public final class NeoForgeExchangeCommands {
         return 1;
     }
 
+    private int runBalance(CommandContext<CommandSourceStack> context) {
+        String username = StringArgumentType.getString(context, "username");
+        ExchangeBalance balance;
+        try {
+            java.util.UUID uuid =
+                    java.util.UUID.fromString(StringArgumentType.getString(context, "uuid"));
+            balance = service.balance(uuid, username);
+        } catch (IllegalArgumentException exception) {
+            balance = new ExchangeBalance(username, ExchangeBalance.FAILED, null, "invalid_uuid");
+        } catch (RuntimeException exception) {
+            logger.error("IVRM Exchange balance failed unexpectedly: reasonType={}",
+                    exception.getClass().getSimpleName());
+            balance = new ExchangeBalance(username, ExchangeBalance.FAILED, null, "internal_error");
+        }
+        respond(context, balance);
+        return 1;
+    }
+
     private void respond(CommandContext<CommandSourceStack> context, ExchangeOutcome outcome) {
         String line = outcome.toResponseLine();
+        context.getSource().sendSuccess(() -> Component.literal(line), false);
+    }
+
+    private void respond(CommandContext<CommandSourceStack> context, ExchangeBalance balance) {
+        String line = balance.toResponseLine();
         context.getSource().sendSuccess(() -> Component.literal(line), false);
     }
 }

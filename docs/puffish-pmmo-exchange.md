@@ -20,13 +20,22 @@ request queue, rate settings and lifecycle live in the API (S1, ivrm-web
 ```
 ivrmexchange execute <exchangeId> <uuid> <username> <category> <points> <skill> <xpAmount> <paramsHash>
 ivrmexchange status  <exchangeId> <paramsHash>
+ivrmexchange balance <uuid> <username>
 ```
 
-Both answer with exactly one machine-readable line:
+All three answer with exactly one machine-readable line:
 
 ```
 IVRM_EXCHANGE {"exchangeId":"...","paramsHash":"...","status":"completed","puffishBalance":12,"errorCode":null,"errorMessage":null}
+IVRM_EXCHANGE {"status":"balance","username":"...","balances":{"combat":12,"mining":3},"errorCode":null}
 ```
+
+`balance` (ivrm-web #2686) is the read-only query behind the portal's
+balance display: it resolves the player (offline or identity mismatch
+answer without any balance), reads `Category.getPointsLeft` per
+category, and never deducts, grants or writes the journal. The agent
+asks it for online players on its sync cycle and reports the values to
+the API, which stores them as timestamped snapshots.
 
 - `paramsHash` is SHA-256 over the canonical JSON tuple
   `[id, uuidHex, username, category, points, skill, xpAmount]`, computed

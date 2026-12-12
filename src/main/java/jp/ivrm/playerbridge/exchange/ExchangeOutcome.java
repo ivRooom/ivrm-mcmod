@@ -42,7 +42,7 @@ public record ExchangeOutcome(
         return "IVRM_EXCHANGE " + toJson();
     }
 
-    private static String quoted(String value) {
+    static String quoted(String value) {
         if (value == null) {
             return "null";
         }
