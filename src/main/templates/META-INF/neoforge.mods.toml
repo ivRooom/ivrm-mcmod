@@ -42,6 +42,6 @@ side="SERVER"
 [[dependencies.${mod_id}]]
 modId="pmmo"
 type="optional"
-versionRange="[26.1.2-2.8.36,)"
+versionRange="[2.8.36,)"
 ordering="AFTER"
 side="SERVER"
